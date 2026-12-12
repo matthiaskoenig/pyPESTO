@@ -333,8 +333,8 @@ def sampling(
     objective. The effective sample size is the one of the chain at
     temperature 1 of parallel tempering and the sum of the ones of the
     walkers of emcee (see :func:`effective_sample_size`). ``n_chains`` is the
-    number of chains of parallel tempering and of walkers of emcee, twice the
-    number of CPUs by default.
+    number of chains of parallel tempering and of walkers of emcee (at least
+    twice the number of parameters), twice the number of CPUs by default.
     """
     n_cpus = os.cpu_count()
     if n_chains is None:
@@ -367,7 +367,9 @@ def sampling(
                 wall = time.perf_counter() - start
                 chains = sampler.get_samples().trace_x[:1]
             else:
-                n_walkers = n_chains
+                # emcee's stretch move needs twice as many walkers as
+                # parameters
+                n_walkers = max(n_chains, 2 * problem.dim)
                 sampler = sample.EmceeSampler(
                     nwalkers=n_walkers,
                     sampler_args={} if batch else {"vectorize": False},
@@ -388,6 +390,7 @@ def sampling(
                 "threads": threads,
                 "batch": batch,
                 "samples": n_samples,
+                "chains": n_evaluations // n_samples,
                 "evaluations": n_evaluations,
                 "wall_s": wall,
                 "evaluations_per_s": n_evaluations / wall,
