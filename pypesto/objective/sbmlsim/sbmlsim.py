@@ -7,6 +7,7 @@ import logging
 import tempfile
 import warnings
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -38,6 +39,7 @@ except ImportError:
     sbmlsim_petab = None
 
 if TYPE_CHECKING:
+    import pandas as pd
     from petab import v1, v2
 
 logger = logging.getLogger(__name__)
@@ -142,6 +144,13 @@ class SbmlsimObjective(ObjectiveBase):
         objective the one of the outer parameters; they must be the inner
         parameters which sbmlsim-core solves, and ``x_ids`` must not contain
         them. See :meth:`SbmlsimInnerCalculator.from_petab_problem`.
+    priors:
+        The priors of the PEtab problem, which
+        :meth:`pypesto.petab.PetabImporter.create_problem` adds as a
+        separate term, with the PEtab problem which keeps them: the problem
+        the optimizers of sbmlsim-core
+        (:class:`pypesto.optimize.SbmlsimOptimizer`) minimize then. See
+        :attr:`posterior_objective`.
     """
 
     def __init__(
@@ -156,6 +165,7 @@ class SbmlsimObjective(ObjectiveBase):
         relative_tolerance: float | None = None,
         absolute_tolerance: float | None = None,
         calculator: SbmlsimInnerCalculator | None = None,
+        priors: SbmlsimPriors | None = None,
     ):
         if sbmlsim_core is None:
             raise ImportError(
@@ -173,6 +183,7 @@ class SbmlsimObjective(ObjectiveBase):
         self.relative_tolerance = relative_tolerance
         self.absolute_tolerance = absolute_tolerance
         self.calculator = calculator
+        self.priors = priors
         # the jacobian the problem was built with, which copies reuse
         self._jacobian_of = jacobian
         self._build()
@@ -269,8 +280,46 @@ class SbmlsimObjective(ObjectiveBase):
         """Whether the objective is the one of hierarchical optimization."""
         return self.calculator is not None
 
+    @property
+    def posterior_objective(self) -> SbmlsimObjective:
+        """Get the objective of the PEtab problem with its priors.
+
+        The negative log-posterior of sbmlsim-core, built from the PEtab
+        problem of ``priors`` once, with the parameters, the derivatives,
+        the threads and the tolerances of this objective. It equals this
+        objective plus the priors which
+        :meth:`pypesto.petab.PetabImporter.create_problem` adds, up to a
+        constant.
+
+        Raises
+        ------
+        ValueError:
+            If the objective has no ``priors``, or sbmlsim-core cannot
+            express them.
+        """
+        objective = self.__dict__.get("_posterior_objective")
+        if objective is not None:
+            return objective
+        if self.priors is None:
+            raise ValueError("The objective has no priors.")
+        if self.priors.error is not None:
+            raise ValueError(self.priors.error)
+        objective = SbmlsimObjective(
+            files=self.priors.files,
+            yaml=self.priors.yaml,
+            x_ids=self.x_ids,
+            x_scales=self.x_scales,
+            x_names=self.x_names,
+            jacobian=self._jacobian_of,
+            threads=self.threads,
+            relative_tolerance=self.relative_tolerance,
+            absolute_tolerance=self.absolute_tolerance,
+        )
+        self._posterior_objective = objective
+        return objective
+
     #: Attributes holding the compiled problem, which copies share.
-    _NATIVE = ("sbmlsim_problem", "fit_problem")
+    _NATIVE = ("sbmlsim_problem", "fit_problem", "_posterior_objective")
 
     def __deepcopy__(self, memo: dict | None = None) -> SbmlsimObjective:
         """Copy the objective, sharing the compiled problem.
@@ -802,6 +851,60 @@ class SbmlsimInnerCalculator:
         ]
 
 
+@dataclass(frozen=True)
+class SbmlsimPriors:
+    """The priors of a PEtab problem, in pyPESTO and in sbmlsim-core.
+
+    Attributes
+    ----------
+    priors:
+        The priors which :meth:`pypesto.petab.PetabImporter.create_problem`
+        adds as a separate term, ``(parameter ID, prior type, prior
+        parameters, parameter scale)`` each, the definitions of
+        :func:`pypesto.objective.priors.get_parameter_prior_dict`.
+    files, yaml:
+        The PEtab problem with the priors, from :func:`petab_files` with
+        ``priors=True``, whose negative log-posterior equals the negative
+        log-likelihood plus ``priors`` up to a constant.
+    error:
+        Why sbmlsim-core cannot express the priors, instead of ``files``.
+    """
+
+    priors: tuple[tuple[str, str, tuple[float, ...], str], ...]
+    files: Mapping[str, bytes] | None = None
+    yaml: str | None = None
+    error: str | None = None
+
+    def matches(self, prior: ObjectiveBase, x_names: Sequence[str]) -> bool:
+        """Whether a prior term of pyPESTO is the one of these priors.
+
+        Parameters
+        ----------
+        prior:
+            The prior term, a
+            :class:`pypesto.objective.NegLogParameterPriors`.
+        x_names:
+            The parameter IDs of the problem, which its indices refer to.
+        """
+        from ..priors import NegLogParameterPriors
+
+        if not isinstance(prior, NegLogParameterPriors):
+            return False
+        try:
+            definitions = tuple(
+                (
+                    x_names[entry["index"]],
+                    entry["type"],
+                    tuple(float(value) for value in entry["parameters"]),
+                    entry["scale"],
+                )
+                for entry in prior.prior_list
+            )
+        except (KeyError, IndexError, TypeError, ValueError):
+            return False
+        return sorted(definitions) == sorted(self.priors)
+
+
 def petab_files(
     petab_problem: v1.Problem | v2.Problem,
     priors: bool = False,
@@ -817,12 +920,25 @@ def petab_files(
     priors:
         Whether to keep the priors of the parameter table. Without them, the
         objective of sbmlsim-core is the negative log-likelihood, and pyPESTO
-        adds the priors as a separate term.
+        adds the priors as a separate term. With them, it is the negative
+        log-posterior, equal to the one of pyPESTO up to a constant: the
+        priors of PEtab v2 are densities of the linear parameters, so a
+        normal prior on the logarithmic scale of a PEtab v1 parameter
+        (``parameterScaleNormal``) becomes the log-normal prior whose
+        log-posterior has the same shape on that scale, and a uniform prior
+        on the parameter scale (``parameterScaleUniform``) is dropped, as
+        pyPESTO does.
 
     Returns
     -------
     The contents of the files by their paths, and the path of the YAML file,
     the arguments ``files`` and ``yaml`` of :class:`SbmlsimObjective`.
+
+    Raises
+    ------
+    ValueError:
+        If ``priors`` and a prior of a PEtab v1 problem has no equivalent in
+        PEtab v2, a Laplace prior on a logarithmic scale.
     """
     import petab.v1
     from petab import v2
@@ -832,6 +948,11 @@ def petab_files(
         if isinstance(petab_problem, petab.v1.Problem):
             from petab.v2.petab1to2 import petab1to2
 
+            if priors:
+                petab_problem = copy.copy(petab_problem)
+                petab_problem.parameter_df = _linear_priors(
+                    petab_problem.parameter_df
+                )
             yaml_v1 = petab_problem.to_files_generic(tmp / "v1")
             # the converted problem is read from the files it is written to;
             # the scales of v1 are the scales of pyPESTO, which the objective
@@ -868,6 +989,68 @@ def petab_files(
             f"Expected one YAML file of the PEtab problem, found {yamls}."
         )
     return files, yamls[0]
+
+
+def _linear_priors(parameter_df: pd.DataFrame) -> pd.DataFrame:
+    """Get the priors of a PEtab v1 parameter table on the linear scale.
+
+    pyPESTO reads a ``parameterScale`` prior of a parameter on a logarithmic
+    scale as a density of the logarithm of the parameter, PEtab v2 every
+    prior as a density of the linear parameter, the two of which differ by
+    the logarithm of the parameter. For a normal prior of mean ``mu`` and
+    standard deviation ``sigma`` of the natural logarithm, the difference is
+    absorbed by the log-normal prior of mean ``mu + sigma**2``:
+    ``log(x) + (log(x) - mu - sigma**2)**2 / (2 sigma**2)`` is
+    ``(log(x) - mu)**2 / (2 sigma**2)`` plus a constant. pyPESTO ignores a
+    uniform prior on the parameter scale, which is dropped. The other priors
+    are densities of the linear parameter in pyPESTO, too.
+    """
+    from petab.v1.C import (
+        LOG,
+        LOG10,
+        LOG_NORMAL,
+        OBJECTIVE_PRIOR_PARAMETERS,
+        OBJECTIVE_PRIOR_TYPE,
+        PARAMETER_SCALE,
+        PARAMETER_SCALE_LAPLACE,
+        PARAMETER_SCALE_NORMAL,
+        PARAMETER_SCALE_UNIFORM,
+    )
+
+    if OBJECTIVE_PRIOR_TYPE not in parameter_df:
+        return parameter_df
+    parameter_df = parameter_df.copy()
+    for parameter_id, row in parameter_df.iterrows():
+        prior_type = row[OBJECTIVE_PRIOR_TYPE]
+        if prior_type == PARAMETER_SCALE_UNIFORM:
+            parameter_df.loc[parameter_id, OBJECTIVE_PRIOR_TYPE] = np.nan
+            parameter_df.loc[parameter_id, OBJECTIVE_PRIOR_PARAMETERS] = np.nan
+            continue
+        scale = row.get(PARAMETER_SCALE, LIN)
+        if (
+            not isinstance(prior_type, str)
+            or scale not in (LOG, LOG10)
+            or not prior_type.startswith("parameterScale")
+        ):
+            continue
+        a, b = (
+            float(value)
+            for value in str(row[OBJECTIVE_PRIOR_PARAMETERS]).split(";")
+        )
+        # the logarithms of the parameter are natural logarithms
+        factor = np.log(10) if scale == LOG10 else 1.0
+        if prior_type == PARAMETER_SCALE_NORMAL:
+            mu, sigma = float(a * factor), float(b * factor)
+            parameter_df.loc[parameter_id, OBJECTIVE_PRIOR_TYPE] = LOG_NORMAL
+            parameter_df.loc[parameter_id, OBJECTIVE_PRIOR_PARAMETERS] = (
+                f"{mu + sigma**2!r};{sigma!r}"
+            )
+        elif prior_type == PARAMETER_SCALE_LAPLACE:
+            raise ValueError(
+                f"The prior of {parameter_id}, Laplace on {scale} scale, has "
+                "no equivalent density of the linear parameter in PEtab v2."
+            )
+    return parameter_df
 
 
 def _unscale(value: float, scale: str) -> float:

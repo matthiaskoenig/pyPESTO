@@ -1359,7 +1359,11 @@ class SbmlsimObjectiveCreator(ObjectiveCreator):
             ``jacobian``, ``threads``, ``relative_tolerance`` and
             ``absolute_tolerance``.
         """
-        from ..objective.sbmlsim import SbmlsimInnerCalculator, petab_files
+        from ..objective.sbmlsim import (
+            SbmlsimInnerCalculator,
+            SbmlsimPriors,
+            petab_files,
+        )
 
         calculator = None
         x_ids = list(self.petab_problem.x_ids)
@@ -1379,12 +1383,32 @@ class SbmlsimObjectiveCreator(ObjectiveCreator):
         else:
             x_scales = [self.parameter_scales.get(x_id, LIN) for x_id in x_ids]
         files, yaml = petab_files(self.petab_problem)
+        # the problem with the priors, which the optimizers of sbmlsim-core
+        # minimize when pyPESTO adds the priors as a separate term
+        priors = None
+        if not self.hierarchical and (
+            definitions := _prior_definitions(self.petab_problem)
+        ):
+            try:
+                prior_files, prior_yaml = petab_files(
+                    self.petab_problem, priors=True
+                )
+                priors = SbmlsimPriors(
+                    definitions, files=prior_files, yaml=prior_yaml
+                )
+            except ValueError as err:
+                priors = SbmlsimPriors(
+                    definitions,
+                    error="sbmlsim-core cannot express the priors of the "
+                    f"PEtab problem: {err}",
+                )
         return SbmlsimObjective(
             files=files,
             yaml=yaml,
             x_ids=x_ids,
             x_scales=x_scales,
             calculator=calculator,
+            priors=priors,
             **kwargs,
         )
 
@@ -1412,3 +1436,40 @@ class SbmlsimObjectiveCreator(ObjectiveCreator):
         return SbmlsimPredictor(
             objective, output_ids=output_ids, condition_ids=condition_ids
         )
+
+
+def _prior_definitions(
+    petab_problem: petab.Problem | v2.Problem,
+) -> tuple[tuple[str, str, tuple[float, ...], str], ...]:
+    """Get the priors which :meth:`PetabImporter.create_prior` creates.
+
+    ``(parameter ID, prior type, prior parameters, parameter scale)`` each,
+    for the priors of the parameter table of a PEtab v1 problem but uniform
+    ones on the parameter scale, which pyPESTO ignores.
+    """
+    if not isinstance(petab_problem, petab.Problem):
+        return ()
+    df = petab_problem.parameter_df
+    if petab.OBJECTIVE_PRIOR_TYPE not in df:
+        return ()
+    definitions = []
+    for x_id in petab_problem.x_ids:
+        prior_type = df.loc[x_id, petab.OBJECTIVE_PRIOR_TYPE]
+        if not isinstance(prior_type, str) or (
+            prior_type == petab.PARAMETER_SCALE_UNIFORM
+        ):
+            continue
+        definitions.append(
+            (
+                x_id,
+                prior_type,
+                tuple(
+                    float(value)
+                    for value in df.loc[
+                        x_id, petab.OBJECTIVE_PRIOR_PARAMETERS
+                    ].split(";")
+                ),
+                df.loc[x_id, petab.PARAMETER_SCALE],
+            )
+        )
+    return tuple(definitions)

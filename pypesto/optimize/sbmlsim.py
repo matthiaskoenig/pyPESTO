@@ -163,14 +163,17 @@ class SbmlsimOptimizer(Optimizer):
 
     The optimizer searches the parameters on the scales of sbmlsim-core
     (``fit_problem.scales``) within the bounds of the parameter table of the
-    PEtab problem, and minimizes the negative log-likelihood of the
-    objective. Problems which pyPESTO adds terms to (the priors of
-    :meth:`pypesto.petab.PetabImporter.create_problem`) are refused, as are
-    parameters which pyPESTO fixes while the PEtab problem estimates them:
-    keep the priors in the problem of sbmlsim-core
-    (:func:`pypesto.objective.sbmlsim.petab_files` with ``priors=True``) and
-    fix parameters in the parameter table instead. The history of a start
-    has the function value and the gradient of its optimum only.
+    PEtab problem, and minimizes the objective of sbmlsim-core. For the
+    problem of a PEtab problem with priors, to which
+    :meth:`pypesto.petab.PetabImporter.create_problem` adds the priors as a
+    separate term, that is the negative log-posterior of sbmlsim-core
+    (:attr:`pypesto.objective.sbmlsim.SbmlsimObjective.posterior_objective`),
+    which equals the objective of the problem up to a constant; the function
+    values of the result are the ones of the problem. Other terms which
+    pyPESTO adds are refused, as are parameters which pyPESTO fixes while
+    the PEtab problem estimates them: fix parameters in the parameter table
+    instead. The history of a start has the function value and the gradient
+    of its optimum only.
 
     The problem of a hierarchical objective
     (:class:`pypesto.problem.HierarchicalProblem`, from
@@ -378,9 +381,14 @@ class SbmlsimOptimizer(Optimizer):
         # the evaluations of the residuals and their Jacobian by the
         # optimizer in sbmlsim-core; the function value and the gradient at
         # the optimum are the ones the history recorded
-        offset = sbmlsim_objective(problem).cost_offset
+        objective = sbmlsim_objective(problem)
         if self.check_x0_support(x0):
-            result.fval0 = run["start_cost"] - offset
+            if objective is problem.objective:
+                result.fval0 = run["start_cost"] - objective.cost_offset
+            else:
+                # the objective of sbmlsim-core with the priors differs from
+                # the one of the problem by a constant
+                result.fval0 = float(problem.objective(np.asarray(x0)))
         result.n_res = run["evaluations"]
         result.n_sres = run["jacobians"]
         result.time += run["seconds"]
@@ -428,7 +436,12 @@ class SbmlsimOptimizer(Optimizer):
 
 
 def sbmlsim_objective(problem: Problem) -> SbmlsimObjective:
-    """Get the SbmlsimObjective of a problem which the optimizer can run.
+    """Get the SbmlsimObjective of a problem which the optimizer minimizes.
+
+    The objective of the problem itself, or, if pyPESTO adds the priors of
+    the PEtab problem as a separate term to it, the objective of sbmlsim-core
+    with the priors
+    (:attr:`pypesto.objective.sbmlsim.SbmlsimObjective.posterior_objective`).
 
     Parameters
     ----------
@@ -438,18 +451,34 @@ def sbmlsim_objective(problem: Problem) -> SbmlsimObjective:
     Raises
     ------
     ValueError:
-        If the objective of the problem is no SbmlsimObjective, or pyPESTO
-        fixes a parameter which the PEtab problem estimates.
+        If the objective of the problem is no SbmlsimObjective, nor one with
+        the priors of its PEtab problem added, if sbmlsim-core cannot express
+        these priors, or if pyPESTO fixes a parameter which the PEtab problem
+        estimates.
     """
+    from ..objective import AggregatedObjective
     from ..objective.sbmlsim import SbmlsimObjective
 
     objective = problem.objective
-    if not isinstance(objective, SbmlsimObjective):
+    parts = (
+        objective._objectives
+        if isinstance(objective, AggregatedObjective)
+        else [objective]
+    )
+    if (
+        len(parts) == 2
+        and isinstance(parts[0], SbmlsimObjective)
+        and parts[0].priors is not None
+        and parts[0].priors.matches(parts[1], problem.x_names)
+    ):
+        # the priors of the PEtab problem, which pyPESTO adds
+        objective = parts[0].posterior_objective
+    elif not isinstance(objective, SbmlsimObjective):
         raise ValueError(
             "The SbmlsimOptimizer optimizes problems whose objective is an "
-            f"SbmlsimObjective, not a {type(objective).__name__}: keep the "
-            "priors in the PEtab problem of sbmlsim-core "
-            "(`petab_files(..., priors=True)`)."
+            "SbmlsimObjective, or one with the priors of its PEtab problem "
+            "added (from `PetabImporter.create_problem`), not a "
+            f"{type(objective).__name__}."
         )
     fixed = set(problem.x_fixed_indices) & set(objective.estimated_indices)
     if fixed:

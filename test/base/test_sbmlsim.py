@@ -853,7 +853,7 @@ def test_sbmlsim_optimizer_refusals(boehm, monkeypatch):
     other = pypesto.Problem(
         objective=pypesto.Objective(fun=lambda x: 0.0), lb=[0.0], ub=[1.0]
     )
-    with pytest.raises(ValueError, match="SbmlsimObjective, not a Objective"):
+    with pytest.raises(ValueError, match="added .* not a Objective"):
         optimizer.minimize(other, x0=np.array([0.5]), id="0")
     with pytest.raises(ValueError, match="Unknown method 'bfgs'"):
         pypesto.optimize.SbmlsimOptimizer("bfgs")
@@ -904,6 +904,117 @@ def test_sbmlsim_optimizer_refusals(boehm, monkeypatch):
     )
     assert result.exitflag == -1 and result.message == "the run failed"
     assert not optimizer._runs
+
+
+def boehm_with_priors(priors: dict[str, tuple[str, str, str]]):
+    """The problem of Boehm_JProteomeRes2014 with priors.
+
+    ``priors`` maps parameter IDs to their scale, prior type and prior
+    parameters.
+    """
+    petab_problem = petab.Problem.from_yaml(
+        models.get_problem_yaml_path("Boehm_JProteomeRes2014")
+    )
+    df = petab_problem.parameter_df
+    df[petab.OBJECTIVE_PRIOR_TYPE] = np.nan
+    df[petab.OBJECTIVE_PRIOR_PARAMETERS] = np.nan
+    df[[petab.OBJECTIVE_PRIOR_TYPE, petab.OBJECTIVE_PRIOR_PARAMETERS]] = df[
+        [petab.OBJECTIVE_PRIOR_TYPE, petab.OBJECTIVE_PRIOR_PARAMETERS]
+    ].astype(object)
+    for x_id, (scale, prior_type, parameters) in priors.items():
+        df.loc[x_id, petab.PARAMETER_SCALE] = scale
+        df.loc[x_id, petab.OBJECTIVE_PRIOR_TYPE] = prior_type
+        df.loc[x_id, petab.OBJECTIVE_PRIOR_PARAMETERS] = parameters
+    importer = pypesto.petab.PetabImporter(
+        petab_problem, simulator_type="sbmlsim"
+    )
+    problem = importer.create_problem(
+        relative_tolerance=RTOL, absolute_tolerance=ATOL
+    )
+    x = problem.get_reduced_vector(np.asarray(petab_problem.x_nominal_scaled))
+    return problem, x
+
+
+def test_sbmlsim_optimizer_with_priors():
+    """The optimizer minimizes the posterior of a problem with priors.
+
+    pyPESTO adds the priors of the parameter table as a separate term, which
+    sbmlsim-core takes into its own objective: every prior on every scale
+    gives the objective of pyPESTO up to a constant.
+    """
+    from pypesto.optimize.sbmlsim import sbmlsim_objective as optimized
+
+    problem, x = boehm_with_priors(
+        {
+            "Epo_degradation_BaF3": ("log10", "parameterScaleNormal", "-1;2"),
+            "k_exp_hetero": ("log", "parameterScaleNormal", "-9;3"),
+            "k_exp_homo": ("lin", "parameterScaleNormal", "0.01;0.1"),
+            "k_imp_hetero": ("log10", "normal", "0.02;0.05"),
+            "k_imp_homo": ("log10", "logNormal", "11;2"),
+            "k_phos": ("log10", "laplace", "10000;5000"),
+            "sd_pSTAT5A_rel": ("log10", "parameterScaleUniform", "-5;5"),
+            "sd_pSTAT5B_rel": ("lin", "parameterScaleLaplace", "5;2"),
+        }
+    )
+    assert isinstance(problem.objective, pypesto.objective.AggregatedObjective)
+    posterior = optimized(problem)
+    assert posterior is problem.objective._objectives[0].posterior_objective
+    rng = np.random.default_rng(0)
+    points = [x, *rng.uniform(problem.lb, problem.ub, size=(3, problem.dim))]
+    # the points of the objective of sbmlsim-core hold the fixed parameters
+    differences = [
+        posterior(problem.get_full_vector(point)) - problem.objective(point)
+        for point in points
+    ]
+    assert np.ptp(differences) < 1e-6 * np.abs(differences[0])
+    for point in points[:2]:
+        grad = posterior(problem.get_full_vector(point), sensi_orders=(1,))
+        assert grad[problem.x_free_indices] == pytest.approx(
+            problem.objective(point, sensi_orders=(1,)), rel=1e-6, abs=1e-8
+        )
+
+    starts = rng.uniform(problem.lb, problem.ub, size=(2, problem.dim))
+    for i, start in enumerate(starts):
+        result = pypesto.optimize.SbmlsimOptimizer().minimize(
+            problem, x0=start, id=str(i)
+        )
+        # the function values of the problem, with the priors of pyPESTO
+        x_opt = problem.get_reduced_vector(result.x)
+        assert result.fval == pytest.approx(problem.objective(x_opt))
+        assert result.fval0 == pytest.approx(problem.objective(start))
+        assert result.fval < result.fval0
+
+
+def test_sbmlsim_optimizer_with_priors_refusals(boehm):
+    """The optimizer refuses priors which sbmlsim-core cannot express."""
+    problem, x = boehm_with_priors(
+        {"k_phos": ("log10", "parameterScaleLaplace", "4;1")}
+    )
+    # the objective of pyPESTO takes the prior
+    assert np.isfinite(problem.objective(x))
+    optimizer = pypesto.optimize.SbmlsimOptimizer()
+    with pytest.raises(ValueError, match="Laplace on log10 scale"):
+        optimizer.minimize(problem, x0=x, id="0")
+
+    # a prior term which is not the one of the PEtab problem
+    problem, x = boehm_with_priors(
+        {"k_phos": ("log10", "parameterScaleNormal", "4;1")}
+    )
+    objective, prior = problem.objective._objectives
+    other = pypesto.objective.NegLogParameterPriors(
+        [
+            pypesto.objective.priors.get_parameter_prior_dict(
+                0, "parameterScaleNormal", [4.0, 1.0], "log10"
+            )
+        ]
+    )
+    for term in (other, pypesto.objective.Objective(fun=lambda x: 0.0)):
+        changed = copy.deepcopy(problem)
+        changed.objective = pypesto.objective.AggregatedObjective(
+            [copy.deepcopy(objective), term]
+        )
+        with pytest.raises(ValueError, match="not a AggregatedObjective"):
+            optimizer.minimize(changed, x0=x, id="0")
 
 
 def test_fvals_of_many_points(boehm):
