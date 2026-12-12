@@ -41,7 +41,6 @@ import pypesto.petab
 import pypesto.profile as profile
 import pypesto.sample as sample
 from pypesto.C import INNER_PARAMETERS, PARAMETER_TYPE
-from pypesto.result import McmcPtResult
 
 RTOL = 1e-8
 ATOL = 1e-12
@@ -282,39 +281,27 @@ def multistart(
     return rows
 
 
-def effective_sample_size(chains: np.ndarray) -> tuple[int, float, float]:
-    """Get the burn-in and the effective sample sizes of Markov chains.
+def effective_sample_size(chains: np.ndarray) -> tuple[int, float]:
+    """Get the burn-in and the effective sample size of Markov chains.
 
-    The Geweke test of pyPESTO gives the burn-in of every chain and the
-    effective sample size of pyPESTO the one of the rest of it, none for a
-    chain which does not converge in its samples. As the Geweke test
-    rejects whole chains of hard problems, the effective sample size after a
-    burn-in of the first half of every chain is given as well. The effective
-    sample size of the chains is the sum of theirs, and their burn-in the
-    median of the ones of the Geweke test.
+    ``chains`` has the shape ``(chains, samples, parameters)``. The first
+    half of every chain is the burn-in, the same for every run of a problem,
+    which keeps their effective sample sizes comparable. The effective
+    sample size of the rest is the number of its samples over the integrated
+    autocorrelation time of the slowest parameter, which emcee estimates
+    from the autocorrelation function averaged over the chains, with the
+    window of Sokal (``c=5``) that the effective sample size of pyPESTO uses
+    for a single chain (``sample.effective_sample_size``). Unlike the Geweke
+    test, which rejects whole chains of hard problems, it holds for chains
+    of any length.
     """
-    burn_ins, sizes, half_sizes = [], [], []
-    for chain in chains:
-        trace = np.zeros((1, len(chain)))
-        for half in (False, True):
-            result = pypesto.Result()
-            result.sample_result = McmcPtResult(
-                trace_x=chain[np.newaxis],
-                trace_neglogpost=trace,
-                trace_neglogprior=trace,
-                betas=[1.0],
-            )
-            if half:
-                result.sample_result.burn_in = len(chain) // 2
-                half_sizes.append(sample.effective_sample_size(result) or 0.0)
-            else:
-                burn_ins.append(sample.geweke_test(result))
-                sizes.append(sample.effective_sample_size(result) or 0.0)
-    return (
-        int(np.median(burn_ins)),
-        float(np.sum(sizes)),
-        float(np.sum(half_sizes)),
-    )
+    import emcee
+
+    n_chains, n_samples, _ = chains.shape
+    burn_in = n_samples // 2
+    kept = np.swapaxes(chains[:, burn_in:, :], 0, 1)
+    tau = emcee.autocorr.integrated_time(kept, c=5, tol=0, quiet=True)
+    return burn_in, float(n_chains * kept.shape[0] / np.max(tau))
 
 
 def sampling(
@@ -331,7 +318,7 @@ def sampling(
     the proposals of all chains (the walkers of emcee) as one batch, on the
     threads of sbmlsim-core; one by one is the call per proposal of any
     objective. The effective sample size is the one of the chain at
-    temperature 1 of parallel tempering and the sum of the ones of the
+    temperature 1 of parallel tempering and the one of the ensemble of the
     walkers of emcee (see :func:`effective_sample_size`). ``n_chains`` is the
     number of chains of parallel tempering and of walkers of emcee (at least
     twice the number of parameters), twice the number of CPUs by default.
@@ -382,7 +369,7 @@ def sampling(
                 sampler.sample(n_samples)
                 wall = time.perf_counter() - start
                 chains = sampler.sampler.get_chain().swapaxes(0, 1)
-            burn_in, ess, ess_half = effective_sample_size(chains)
+            burn_in, ess = effective_sample_size(chains)
             trace = sampler.get_samples().trace_neglogpost
             row = {
                 "sampler": name,
@@ -397,8 +384,6 @@ def sampling(
                 "burn_in": burn_in,
                 "effective_sample_size": ess,
                 "effective_samples_per_s": ess / wall,
-                "effective_sample_size_half": ess_half,
-                "effective_samples_half_per_s": ess_half / wall,
                 "best_neglogpost": float(np.nanmin(trace)),
             }
             report(row)
