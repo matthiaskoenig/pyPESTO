@@ -855,7 +855,7 @@ class SbmlsimInnerCalculator:
 class SbmlsimPriors:
     """The priors of a PEtab problem, in pyPESTO and in sbmlsim-core.
 
-    Attributes
+    Parameters
     ----------
     priors:
         The priors which :meth:`pypesto.petab.PetabImporter.create_problem`

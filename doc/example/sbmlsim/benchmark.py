@@ -743,6 +743,7 @@ def main():
         # the results so far, as every section can take a while
         with open(args.output, "w") as f:
             json.dump(results, f, indent=2)
+            f.write("\n")
 
 
 if __name__ == "__main__":

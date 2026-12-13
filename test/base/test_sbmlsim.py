@@ -962,11 +962,15 @@ def test_sbmlsim_optimizer_with_priors():
     rng = np.random.default_rng(0)
     points = [x, *rng.uniform(problem.lb, problem.ub, size=(3, problem.dim))]
     # the points of the objective of sbmlsim-core hold the fixed parameters
+    fvals = np.array([problem.objective(point) for point in points])
     differences = [
-        posterior(problem.get_full_vector(point)) - problem.objective(point)
-        for point in points
+        posterior(problem.get_full_vector(point)) - fval
+        for point, fval in zip(points, fvals, strict=True)
     ]
-    assert np.ptp(differences) < 1e-6 * np.abs(differences[0])
+    # the same constant, to the rounding of each objective value, which is
+    # up to 1e11 at the random points
+    deviations = np.abs(np.subtract(differences, differences[0]))
+    assert np.all(deviations <= 1e-9 + 1e-14 * np.abs(fvals)), deviations
     for point in points[:2]:
         grad = posterior(problem.get_full_vector(point), sensi_orders=(1,))
         assert grad[problem.x_free_indices] == pytest.approx(
@@ -1546,11 +1550,13 @@ def test_hierarchical_optimization(boehm_hierarchical):
             ret = problem.objective(
                 problem.get_reduced_vector(run.x), return_dict=True
             )
-            assert run[pypesto.C.INNER_PARAMETERS] == pytest.approx(
-                ret[pypesto.C.INNER_PARAMETERS], rel=1e-12
-            )
             # the optimizer evaluates with sensitivities, which take the
-            # steps their error test needs
+            # steps their error test needs, so the simulations, and the
+            # inner parameters solved from them, agree to the tolerances of
+            # the integrator
+            assert run[pypesto.C.INNER_PARAMETERS] == pytest.approx(
+                ret[pypesto.C.INNER_PARAMETERS], rel=1e-7
+            )
             assert run.fval == pytest.approx(ret[pypesto.C.FVAL], rel=1e-9)
     ax = pypesto.visualize.parameters(result, plot_inner_parameters=True)
     labels = [label.get_text() for label in ax.get_yticklabels()]
