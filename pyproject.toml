@@ -157,7 +157,7 @@ roadrunner = [
 ]
 
 sbmlsim = [
-  "sbmlsim-core>=0.86.0",
+  "sbmlsim-core>=0.87.0",
   "pypesto[petab]",
 ]
 
