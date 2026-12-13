@@ -1,15 +1,41 @@
 {
   "problem": "problem.yaml",
   "machine": {
-    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
-    "cpus": 20,
-    "python": "3.14.10"
+    "cpu": "AMD EPYC 7713 64-Core Processor",
+    "cpus": 256,
+    "python": "3.14.10",
+    "load": {
+      "evaluations": {
+        "before": [
+          4.41259765625,
+          4.54296875,
+          7.6005859375
+        ],
+        "after": [
+          1.54736328125,
+          3.49951171875,
+          6.94140625
+        ]
+      },
+      "multistart": {
+        "before": [
+          1.54736328125,
+          3.49951171875,
+          6.94140625
+        ],
+        "after": [
+          7.29248046875,
+          4.15478515625,
+          4.7021484375
+        ]
+      }
+    }
   },
   "versions": {
     "pypesto": "0.8.0",
     "amici": "1.2.0",
     "roadrunner": "2.12.0",
-    "sbmlsim_core": "0.76.0+a2fb5869"
+    "sbmlsim_core": "0.86.0"
   },
   "tolerances": {
     "relative": 1e-08,
@@ -20,8 +46,8 @@
       "simulator": "amici",
       "threads": 1,
       "fval": 296.20179814462307,
-      "fun_ms": 5.643799848621711,
-      "fun_grad_ms": 148.2778016506927
+      "fun_ms": 2.3053735005669296,
+      "fun_grad_ms": 106.10235560918227
     },
     {
       "simulator": "roadrunner",
@@ -31,17 +57,105 @@
     {
       "simulator": "sbmlsim",
       "threads": 1,
-      "fval": 296.2017998264437,
-      "fun_ms": 1.2876418011728674,
-      "fun_grad_ms": 19.25392684934195
+      "fval": 296.2017988363168,
+      "fun_ms": 0.7251216447912157,
+      "fun_grad_ms": 49.20434657018632
     },
     {
       "simulator": "sbmlsim",
-      "threads": 20,
-      "fval": 296.2017998264437,
-      "fun_ms": 0.9835313510848209,
-      "fun_grad_ms": 14.705178400618024
+      "threads": 256,
+      "fval": 296.2017988363168,
+      "fun_ms": 0.5486882897093892,
+      "fun_grad_ms": 27.40983571158722
     }
   ],
-  "multistart": []
+  "multistart": [
+    {
+      "simulator": "amici",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 128.3154410291463,
+      "best_fval": 297.64063563204934,
+      "converged": 3,
+      "n_fval": 8683,
+      "n_grad": 8683
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 457.58106539491564,
+      "best_fval": 297.1076651275125,
+      "converged": 1,
+      "n_fval": 13058,
+      "n_grad": 13058
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 79.10922355018556,
+      "best_fval": 297.1076651275125,
+      "converged": 1,
+      "n_fval": 13058,
+      "n_grad": 13058
+    },
+    {
+      "simulator": "amici",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 48.609038604889065,
+      "best_fval": 297.7087985790776,
+      "converged": 2,
+      "n_fval": 4452,
+      "n_grad": 3639
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 37.496731736231595,
+      "best_fval": 297.5639337805269,
+      "converged": 1,
+      "n_fval": 7267,
+      "n_grad": 6015
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 245.1745480056852,
+      "best_fval": 297.2296914254812,
+      "converged": 1,
+      "n_fval": 6727,
+      "n_grad": 5618
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 31.419435527175665,
+      "best_fval": 297.2296914254812,
+      "converged": 1,
+      "n_fval": 6727,
+      "n_grad": 5618
+    }
+  ],
+  "sampling": [],
+  "hierarchical": [],
+  "profiles": []
 }

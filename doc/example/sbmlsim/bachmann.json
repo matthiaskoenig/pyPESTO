@@ -1,15 +1,41 @@
 {
   "problem": "problem.yaml",
   "machine": {
-    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
-    "cpus": 20,
-    "python": "3.14.10"
+    "cpu": "AMD EPYC 7713 64-Core Processor",
+    "cpus": 256,
+    "python": "3.14.10",
+    "load": {
+      "evaluations": {
+        "before": [
+          90.84130859375,
+          78.8876953125,
+          50.00732421875
+        ],
+        "after": [
+          4.21923828125,
+          9.41455078125,
+          24.5009765625
+        ]
+      },
+      "multistart": {
+        "before": [
+          4.21923828125,
+          9.41455078125,
+          24.5009765625
+        ],
+        "after": [
+          6.28369140625,
+          7.84228515625,
+          7.94287109375
+        ]
+      }
+    }
   },
   "versions": {
     "pypesto": "0.8.0",
     "amici": "1.2.0",
     "roadrunner": "2.12.0",
-    "sbmlsim_core": "0.76.0+a2fb5869"
+    "sbmlsim_core": "0.86.0"
   },
   "tolerances": {
     "relative": 1e-08,
@@ -20,8 +46,8 @@
       "simulator": "amici",
       "threads": 1,
       "fval": -419.1294800550637,
-      "fun_ms": 60.084144049324095,
-      "fun_grad_ms": 1835.3817683499074
+      "fun_ms": 30.1936093904078,
+      "fun_grad_ms": 1428.5809350037016
     },
     {
       "simulator": "roadrunner",
@@ -32,16 +58,104 @@
       "simulator": "sbmlsim",
       "threads": 1,
       "fval": -419.1294804257668,
-      "fun_ms": 16.291284799808636,
-      "fun_grad_ms": 451.77240555058233
+      "fun_ms": 13.465901163872331,
+      "fun_grad_ms": 716.1402930947952
     },
     {
       "simulator": "sbmlsim",
-      "threads": 20,
+      "threads": 256,
       "fval": -419.1294804257668,
-      "fun_ms": 4.0103292994899675,
-      "fun_grad_ms": 77.92163359990809
+      "fun_ms": 2.7714584954082966,
+      "fun_grad_ms": 38.411896005272865
     }
   ],
-  "multistart": []
+  "multistart": [
+    {
+      "simulator": "amici",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 20,
+      "threads": 1,
+      "wall_s": 1240.9725989396684,
+      "best_fval": -419.1294703535713,
+      "converged": 3,
+      "n_fval": 9542,
+      "n_grad": 9542
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 428.7107613631524,
+      "best_fval": -419.1294686658185,
+      "converged": 2,
+      "n_fval": 9439,
+      "n_grad": 9439
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 20,
+      "threads": 1,
+      "wall_s": 530.7370499703102,
+      "best_fval": -419.1294686658185,
+      "converged": 2,
+      "n_fval": 9439,
+      "n_grad": 9439
+    },
+    {
+      "simulator": "amici",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 20,
+      "threads": 1,
+      "wall_s": 909.8251042012125,
+      "best_fval": -419.1294451998183,
+      "converged": 3,
+      "n_fval": 2623,
+      "n_grad": 2258
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 20,
+      "threads": 1,
+      "wall_s": 122.95836432324722,
+      "best_fval": -419.1293814972776,
+      "converged": 2,
+      "n_fval": 2198,
+      "n_grad": 1834
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 360.99642364215106,
+      "best_fval": -419.1288850795282,
+      "converged": 1,
+      "n_fval": 2094,
+      "n_grad": 1744
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "MultiProcessEngine",
+      "processes": 20,
+      "threads": 1,
+      "wall_s": 140.78381086327136,
+      "best_fval": -419.1288850795282,
+      "converged": 1,
+      "n_fval": 2094,
+      "n_grad": 1744
+    }
+  ],
+  "sampling": [],
+  "hierarchical": [],
+  "profiles": []
 }

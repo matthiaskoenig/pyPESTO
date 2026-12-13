@@ -1,15 +1,53 @@
 {
   "problem": "problem.yaml",
   "machine": {
-    "cpu": "12th Gen Intel(R) Core(TM) i7-12700",
-    "cpus": 20,
-    "python": "3.14.10"
+    "cpu": "AMD EPYC 7713 64-Core Processor",
+    "cpus": 256,
+    "python": "3.14.10",
+    "load": {
+      "evaluations": {
+        "before": [
+          134.841796875,
+          57.0166015625,
+          25.09765625
+        ],
+        "after": [
+          2.6015625,
+          19.345703125,
+          17.7939453125
+        ]
+      },
+      "multistart": {
+        "before": [
+          2.6015625,
+          19.345703125,
+          17.7939453125
+        ],
+        "after": [
+          5.529296875,
+          5.81640625,
+          10.47509765625
+        ]
+      },
+      "sampling": {
+        "before": [
+          5.529296875,
+          5.81640625,
+          10.47509765625
+        ],
+        "after": [
+          98.662109375,
+          80.20263671875,
+          50.27197265625
+        ]
+      }
+    }
   },
   "versions": {
     "pypesto": "0.8.0",
     "amici": "1.2.0",
     "roadrunner": "2.12.0",
-    "sbmlsim_core": "0.76.0+a2fb5869"
+    "sbmlsim_core": "0.86.0"
   },
   "tolerances": {
     "relative": 1e-08,
@@ -20,8 +58,8 @@
       "simulator": "amici",
       "threads": 1,
       "fval": 956.5184343697306,
-      "fun_ms": 28.89685800182633,
-      "fun_grad_ms": 139.95787575258873
+      "fun_ms": 9.863131770398468,
+      "fun_grad_ms": 118.88920609140769
     },
     {
       "simulator": "roadrunner",
@@ -32,16 +70,225 @@
       "simulator": "sbmlsim",
       "threads": 1,
       "fval": 956.5184342611348,
-      "fun_ms": 3.4347272507147864,
-      "fun_grad_ms": 54.946871849824674
+      "fun_ms": 4.027826578821987,
+      "fun_grad_ms": 72.99643783131614
     },
     {
       "simulator": "sbmlsim",
-      "threads": 20,
+      "threads": 256,
       "fval": 956.5184342611348,
-      "fun_ms": 1.9476516492431983,
-      "fun_grad_ms": 13.628012800472789
+      "fun_ms": 1.5256217797286808,
+      "fun_grad_ms": 9.627215040381998
     }
   ],
-  "multistart": []
+  "multistart": [
+    {
+      "simulator": "amici",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 37.575700386893004,
+      "best_fval": 952.4217616844513,
+      "converged": 5,
+      "n_fval": 4846,
+      "n_grad": 4846
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 59.31017432594672,
+      "best_fval": 952.4218462835137,
+      "converged": 5,
+      "n_fval": 5154,
+      "n_grad": 5154
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "fides",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 20.36411433434114,
+      "best_fval": 952.4218462835137,
+      "converged": 5,
+      "n_fval": 5154,
+      "n_grad": 5154
+    },
+    {
+      "simulator": "amici",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 70.03790031373501,
+      "best_fval": 952.4415527206883,
+      "converged": 2,
+      "n_fval": 3479,
+      "n_grad": 3056
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "scipy_ls_trf",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 16.935464576352388,
+      "best_fval": 952.4595124591032,
+      "converged": 1,
+      "n_fval": 2896,
+      "n_grad": 2520
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "SingleCoreEngine",
+      "processes": 1,
+      "threads": 256,
+      "wall_s": 39.1791549064219,
+      "best_fval": 952.4378322187223,
+      "converged": 3,
+      "n_fval": 2860,
+      "n_grad": 2492
+    },
+    {
+      "simulator": "sbmlsim",
+      "optimizer": "sbmlsim",
+      "engine": "MultiProcessEngine",
+      "processes": 40,
+      "threads": 1,
+      "wall_s": 13.498138306196779,
+      "best_fval": 952.4378322187223,
+      "converged": 3,
+      "n_fval": 2860,
+      "n_grad": 2492
+    }
+  ],
+  "sampling": [
+    {
+      "sampler": "parallel_tempering",
+      "simulator": "amici",
+      "threads": 1,
+      "batch": false,
+      "samples": 10000,
+      "chains": 40,
+      "evaluations": 400000,
+      "wall_s": 2391.86306137871,
+      "evaluations_per_s": 167.23365415804085,
+      "burn_in": 5000,
+      "effective_sample_size": 17.930189746295454,
+      "effective_samples_per_s": 0.00749632787755006,
+      "best_neglogpost": 959.0678910426623
+    },
+    {
+      "sampler": "parallel_tempering",
+      "simulator": "sbmlsim",
+      "threads": 1,
+      "batch": false,
+      "samples": 10000,
+      "chains": 40,
+      "evaluations": 400000,
+      "wall_s": 1080.3895104867406,
+      "evaluations_per_s": 370.2368415441119,
+      "burn_in": 5000,
+      "effective_sample_size": 33.29748491848124,
+      "effective_samples_per_s": 0.030819889118952986,
+      "best_neglogpost": 959.790706085227
+    },
+    {
+      "sampler": "parallel_tempering",
+      "simulator": "sbmlsim",
+      "threads": 256,
+      "batch": false,
+      "samples": 10000,
+      "chains": 40,
+      "evaluations": 400000,
+      "wall_s": 450.83744521066546,
+      "evaluations_per_s": 887.2377488810621,
+      "burn_in": 5000,
+      "effective_sample_size": 20.52686046416305,
+      "effective_samples_per_s": 0.045530513674549244,
+      "best_neglogpost": 959.4971241816534
+    },
+    {
+      "sampler": "parallel_tempering",
+      "simulator": "sbmlsim",
+      "threads": 256,
+      "batch": true,
+      "samples": 10000,
+      "chains": 40,
+      "evaluations": 400000,
+      "wall_s": 427.7296219239943,
+      "evaluations_per_s": 935.1702091632977,
+      "burn_in": 5000,
+      "effective_sample_size": 47.64685111726661,
+      "effective_samples_per_s": 0.1113947893132668,
+      "best_neglogpost": 959.8868514888102
+    },
+    {
+      "sampler": "emcee",
+      "simulator": "amici",
+      "threads": 1,
+      "batch": false,
+      "samples": 10000,
+      "chains": 60,
+      "evaluations": 600000,
+      "wall_s": 3247.9943155469373,
+      "evaluations_per_s": 184.72938734160456,
+      "burn_in": 5000,
+      "effective_sample_size": 609.0809558040777,
+      "effective_samples_per_s": 0.187525253011877,
+      "best_neglogpost": 956.5184343697306
+    },
+    {
+      "sampler": "emcee",
+      "simulator": "sbmlsim",
+      "threads": 1,
+      "batch": false,
+      "samples": 10000,
+      "chains": 60,
+      "evaluations": 600000,
+      "wall_s": 1362.4951881519519,
+      "evaluations_per_s": 440.36852769647004,
+      "burn_in": 5000,
+      "effective_sample_size": 609.0809558040777,
+      "effective_samples_per_s": 0.4470334729256674,
+      "best_neglogpost": 956.5184342611348
+    },
+    {
+      "sampler": "emcee",
+      "simulator": "sbmlsim",
+      "threads": 256,
+      "batch": false,
+      "samples": 10000,
+      "chains": 60,
+      "evaluations": 600000,
+      "wall_s": 350.54932821402326,
+      "evaluations_per_s": 1711.599343398764,
+      "burn_in": 5000,
+      "effective_sample_size": 609.0809558040777,
+      "effective_samples_per_s": 1.7375042733849182,
+      "best_neglogpost": 956.5184342611348
+    },
+    {
+      "sampler": "emcee",
+      "simulator": "sbmlsim",
+      "threads": 256,
+      "batch": true,
+      "samples": 10000,
+      "chains": 60,
+      "evaluations": 600000,
+      "wall_s": 347.10797004494816,
+      "evaluations_per_s": 1728.568779110154,
+      "burn_in": 5000,
+      "effective_sample_size": 609.0809558040777,
+      "effective_samples_per_s": 1.754730540255834,
+      "best_neglogpost": 956.5184342611348
+    }
+  ],
+  "hierarchical": [],
+  "profiles": []
 }
